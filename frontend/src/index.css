@@ -1,0 +1,230 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  background-color: #f8faf9;
+  color: #1a1a2e;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #c4c4c4;
+  border-radius: 4px;
+}
+
+/* ======= ANIMATIONS ======= */
+
+/* Voice pulse animation */
+@keyframes pulse-ring {
+  0% { transform: scale(0.8); opacity: 0.6; }
+  50% { transform: scale(1.15); opacity: 0.3; }
+  100% { transform: scale(0.8); opacity: 0.6; }
+}
+.animate-pulse-ring {
+  animation: pulse-ring 2s ease-in-out infinite;
+}
+
+/* Recording button animation */
+@keyframes recording-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(13, 107, 75, 0.4); }
+  50% { transform: scale(1.05); box-shadow: 0 0 0 20px rgba(13, 107, 75, 0); }
+}
+.animate-recording {
+  animation: recording-pulse 1.5s ease-in-out infinite;
+}
+
+/* Floating animation for decorative elements */
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-10px); }
+}
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
+
+/* Shimmer loading effect */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.animate-shimmer {
+  background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 50%, #e5e7eb 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+/* Fade up entrance */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up {
+  animation: fade-up 0.4s ease-out forwards;
+}
+
+/* Scale in */
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
+}
+.animate-scale-in {
+  animation: scale-in 0.3s ease-out forwards;
+}
+
+/* Slide in from right */
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.animate-slide-in-right {
+  animation: slide-in-right 0.3s ease-out forwards;
+}
+
+/* Notification badge bounce */
+@keyframes badge-bounce {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.3); }
+}
+.animate-badge-bounce {
+  animation: badge-bounce 0.6s ease-in-out;
+}
+
+/* ======= GRADIENT BACKGROUNDS ======= */
+.bg-gradient-primary {
+  background: linear-gradient(135deg, #0D6B4B 0%, #16b57e 100%);
+}
+.bg-gradient-accent {
+  background: linear-gradient(135deg, #f59e07 0%, #ffd24a 100%);
+}
+.bg-gradient-danger {
+  background: linear-gradient(135deg, #dc2626 0%, #f87171 100%);
+}
+.bg-gradient-dark {
+  background: linear-gradient(135deg, #042118 0%, #0a5a3f 100%);
+}
+
+/* ======= GLASS EFFECTS ======= */
+.glass-card {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.glass-card-dark {
+  background: rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* ======= RESPONSIVE UTILITIES ======= */
+
+/* Safe area padding for mobile notch/home indicator */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Touch-friendly tap targets */
+@layer utilities {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* Hide scrollbars on mobile but keep scroll */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* ======= RESPONSIVE BREAKPOINTS ======= */
+
+/* Extra small phones (below 360px) */
+@media (max-width: 359px) {
+  .text-2xl { font-size: 1.25rem; }
+  .text-3xl { font-size: 1.5rem; }
+  .p-4 { padding: 0.75rem; }
+  .px-5 { padding-left: 1rem; padding-right: 1rem; }
+  .gap-3 { gap: 0.5rem; }
+}
+
+/* Small phones (360-389px) */
+@media (min-width: 360px) and (max-width: 389px) {
+  .px-5 { padding-left: 1rem; padding-right: 1rem; }
+}
+
+/* Tablets and larger */
+@media (min-width: 768px) {
+  body {
+    background-color: #e8eeeb;
+  }
+}
+
+/* Desktop - center the app */
+@media (min-width: 1024px) {
+  body {
+    background: linear-gradient(135deg, #e8eeeb 0%, #d3e4db 100%);
+  }
+}
+
+/* ======= INTERACTIVE STATES ======= */
+
+/* Ensure all interactive elements have visible focus */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #0D6B4B;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* Active state for buttons */
+button:active {
+  transform: scale(0.98);
+}
+
+/* Smooth transitions for all interactive elements */
+button,
+a,
+input,
+select {
+  transition: all 0.15s ease;
+}
+
+/* ======= PWA STANDALONE STYLES ======= */
+@media (display-mode: standalone) {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 20px);
+  }
+}
