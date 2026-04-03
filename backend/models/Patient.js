@@ -19,6 +19,7 @@ const visitSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
   },
+  doctorAdvice: String,
 });
 
 const patientSchema = new mongoose.Schema({
@@ -65,6 +66,11 @@ const patientSchema = new mongoose.Schema({
   },
   riskFactors: [String],
   lastVisitDate: Date,
+  location: {
+    lat: Number,
+    lng: Number,
+  },
+  doctorAdvice: String,
   status: {
     type: String,
     enum: ['active', 'recovered', 'referred', 'critical'],

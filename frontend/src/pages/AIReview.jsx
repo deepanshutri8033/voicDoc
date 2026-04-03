@@ -2,7 +2,6 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Sparkles, Send, Edit3, AlertTriangle, FileText } from 'lucide-react';
 import { SymptomTag, SeverityBar, AlertBanner } from '../components/UIComponents';
-import { aiExtractedData } from '../utils/dummyData';
 import { useLanguage } from '../hooks/useLanguage';
 
 export default function AIReview() {
@@ -10,51 +9,53 @@ export default function AIReview() {
   const location = useLocation();
   const { t } = useLanguage();
 
-  // Get real data from voice processing, or fall back to dummy
+  // Get real data from voice processing
   const result = location.state?.result;
-
-  // If we have real data from the backend
   const hasRealData = !!result;
 
-  // Parse real data or use dummy
-  const transcript = hasRealData
-    ? result.voiceRecord?.transcript || result.transcript || 'No transcript available'
-    : aiExtractedData.transcript;
+  // If no data is available (direct navigation), we should redirect or show a warning
+  if (!hasRealData) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f8faf9] p-6 text-center">
+        <div className="space-y-4 max-w-sm">
+          <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto">
+            <FileText className="w-8 h-8 text-gray-400" />
+          </div>
+          <h2 className="text-xl font-bold text-gray-800">No Data to Review</h2>
+          <p className="text-sm text-gray-500">Please record an audio visit first to generate AI clinical notes.</p>
+          <button onClick={() => navigate('/')} className="w-full py-3 bg-primary-600 text-white rounded-xl font-semibold">
+            {t('goToHome')}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-  const extractedData = hasRealData
-    ? result.voiceRecord?.extractedData || result.extractedData || {}
-    : null;
+  // Parse real data
+  const transcript = result.voiceRecord?.transcript || result.transcript || 'No transcript available';
+  const extractedData = result.voiceRecord?.extractedData || result.extractedData || {};
+  const riskResults = result.riskAnalysis || result.risks || {};
 
-  const riskResults = hasRealData
-    ? result.riskAnalysis || result.risks || null
-    : null;
+  // Build display data
+  const patient = {
+    name: extractedData?.patientName || 'Unknown Patient',
+    age: extractedData?.age || '—',
+    gender: extractedData?.gender || '—',
+  };
 
-  // Build display data from real extracted data
-  const patient = hasRealData
-    ? {
-        name: extractedData?.patientName || 'Unknown Patient',
-        age: extractedData?.age || '—',
-        gender: extractedData?.gender || '—',
-      }
-    : aiExtractedData.patient;
+  const symptoms = (extractedData?.symptoms || []).map(s => ({ 
+    label: typeof s === 'string' ? s : s.symptom || s.name || s, 
+    icon: '🔹' 
+  }));
 
-  const symptoms = hasRealData
-    ? (extractedData?.symptoms || []).map(s => ({ label: typeof s === 'string' ? s : s.name || s, icon: '🔹' }))
-    : aiExtractedData.symptoms;
+  const vitals = {
+    temperature: extractedData?.vitals?.temperature || extractedData?.temperature || '—',
+    weight: extractedData?.vitals?.weight || extractedData?.weight || '—',
+    heartRate: extractedData?.vitals?.heartRate || '—',
+  };
 
-  const vitals = hasRealData
-    ? {
-        temperature: extractedData?.vitals?.temperature || extractedData?.temperature || '—',
-        weight: extractedData?.vitals?.weight || extractedData?.weight || '—',
-        heartRate: extractedData?.vitals?.heartRate || '—',
-      }
-    : aiExtractedData.vitals;
-
-  const severity = hasRealData
-    ? (riskResults?.overallRisk === 'high' ? 'High' : riskResults?.overallRisk === 'medium' ? 'Medium' : 'Low')
-    : aiExtractedData.severity;
-
-  const risks = hasRealData && riskResults?.risks ? riskResults.risks : [];
+  const severity = riskResults?.overallRisk || 'low';
+  const risks = riskResults?.risks || [];
 
   return (
     <div className="min-h-screen bg-[#f8faf9]">
@@ -73,7 +74,7 @@ export default function AIReview() {
         <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }}
           className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary-50 border border-primary-200 text-primary-700 rounded-full text-sm font-semibold">
           <Sparkles className="w-4 h-4" />
-          {hasRealData ? '✅ AI Processed Data' : t('aiExtractedData')}
+          ✅ AI Structured Clinical Notes
         </motion.div>
 
         {/* Transcript */}
@@ -151,10 +152,7 @@ export default function AIReview() {
         {/* Alert Banner */}
         <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}>
           <AlertBanner icon="🚨" variant="warning">
-            {hasRealData
-              ? 'Data has been processed and saved. Submit to send alert to the doctor.'
-              : `SMS alert will be sent to ${aiExtractedData.doctor} immediately on submit.`
-            }
+            Submit to save the visit and send structural alerts to the village phc doctor.
           </AlertBanner>
         </motion.div>
 

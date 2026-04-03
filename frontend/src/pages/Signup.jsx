@@ -1,20 +1,38 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Eye, EyeOff, ArrowRight, UserPlus, Stethoscope, Users } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, UserPlus, Stethoscope, Users, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { authAPI } from '../utils/api';
 
 export default function Signup() {
   const [step, setStep] = useState(1); // 1 = role selection, 2 = form
   const [userType, setUserType] = useState(null); // 'worker' or 'citizen'
   const [form, setForm] = useState({
     name: '', email: '', phone: '', village: '', password: '', role: 'asha',
+    supervisorId: '', supervisorName: ''
   });
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [supervisors, setSupervisors] = useState([]);
   const navigate = useNavigate();
   const { register } = useAuth();
+
+  useEffect(() => {
+    if (userType === 'worker' && form.role === 'asha') {
+      fetchSupervisors();
+    }
+  }, [userType, form.role]);
+
+  const fetchSupervisors = async () => {
+    try {
+      const data = await authAPI.getSupervisors();
+      setSupervisors(data);
+    } catch (err) {
+      console.error('Failed to fetch supervisors:', err);
+    }
+  };
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -41,7 +59,14 @@ export default function Signup() {
 
     setLoading(true);
     try {
-      await register(form);
+      const payload = { ...form };
+      if (form.role === 'asha' && form.supervisorId) {
+        const selectedSup = supervisors.find(s => s._id === form.supervisorId);
+        if (selectedSup) {
+          payload.supervisorName = selectedSup.name;
+        }
+      }
+      await register(payload);
       navigate(form.role === 'citizen' ? '/citizen' : '/');
     } catch (err) {
       setError(err.message || 'Registration failed. Please try again.');
@@ -193,9 +218,32 @@ export default function Signup() {
                     >
                       <option value="asha">ASHA Worker</option>
                       <option value="doctor">Doctor</option>
-                      <option value="admin">Admin / Supervisor</option>
+                      <option value="supervisor">Supervisor</option>
+                      <option value="admin">System Admin</option>
                     </select>
                   </div>
+                )}
+
+                {userType === 'worker' && form.role === 'asha' && (
+                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}>
+                    <label className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Assign to Supervisor</label>
+                    <select
+                      value={form.supervisorId}
+                      onChange={(e) => update('supervisorId', e.target.value)}
+                      required
+                      className="w-full mt-1 px-4 py-3 bg-primary-50 border border-primary-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition text-gray-700"
+                    >
+                      <option value="">Select your supervisor</option>
+                      {supervisors.map(sup => (
+                        <option key={sup._id} value={sup._id}>
+                          {sup.name} ({sup.village || 'No village specified'})
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] text-primary-600 mt-1 ml-1 flex items-center gap-1">
+                      <ShieldCheck className="w-3 h-3" /> Select who you report to
+                    </p>
+                  </motion.div>
                 )}
 
                 <div>

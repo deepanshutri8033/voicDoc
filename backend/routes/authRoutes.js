@@ -1,16 +1,19 @@
 import express from 'express';
 import { body } from 'express-validator';
-import { register, login, getMe, updateProfile } from '../controllers/authController.js';
+import { register, login, getMe, updateProfile, getSupervisors } from '../controllers/authController.js';
 import auth from '../middleware/auth.js';
 
 const router = express.Router();
+
+// @route   GET /api/auth/supervisors
+router.get('/supervisors', getSupervisors);
 
 // @route   POST /api/auth/register
 router.post('/register', [
   body('name').notEmpty().withMessage('Name is required'),
   body('email').isEmail().withMessage('Valid email is required'),
   body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
-  body('role').isIn(['asha', 'doctor', 'admin', 'citizen']).withMessage('Role must be asha, doctor, admin, or citizen'),
+  body('role').isIn(['asha', 'doctor', 'supervisor', 'admin', 'citizen']).withMessage('Role must be asha, doctor, supervisor, admin, or citizen'),
 ], register);
 
 // @route   POST /api/auth/login

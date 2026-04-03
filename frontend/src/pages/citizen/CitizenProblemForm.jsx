@@ -3,9 +3,11 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft, Save, Sparkles, FileText, User, Clock, Activity,
-  AlertTriangle, Heart, CheckCircle2, Mic
+  AlertTriangle, Heart, CheckCircle2, Mic, Loader2
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import SymptomInput from '../../components/SymptomInput';
+import { alertAPI } from '../../utils/api';
 
 export default function CitizenProblemForm() {
   const location = useLocation();
@@ -14,30 +16,69 @@ export default function CitizenProblemForm() {
   const result = location.state?.result;
   const extracted = result?.extractedData || {};
 
+  const parseSymptoms = (symptoms) => {
+    if (Array.isArray(symptoms)) {
+      return symptoms
+        .map(item => typeof item === 'object' ? (item.symptom || item.name || "") : item)
+        .filter(Boolean);
+    }
+    if (typeof symptoms === 'string' && symptoms.trim()) {
+      return symptoms.split(',').map(s => s.trim()).filter(Boolean);
+    }
+    return [];
+  };
+
   const [formData, setFormData] = useState({
-    patient_name: extracted.patient_name || user?.name || '',
+    patient_name: extracted.patientName || user?.name || '',
     age: extracted.age || '',
     gender: extracted.gender || '',
-    symptoms: extracted.symptoms || '',
+    symptoms: parseSymptoms(extracted.symptoms),
     duration: extracted.duration || '',
     condition: extracted.condition || '',
     severity: extracted.severity || 'low',
     description: result?.transcript || '',
   });
 
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState(null);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    // In a real app, this would POST to backend
-    setSubmitted(true);
-    setTimeout(() => {
-      navigate('/citizen');
-    }, 2500);
+    setSubmitting(true);
+    setError(null);
+
+    try {
+      if (!user?._id) {
+        throw new Error('User not found. Please log in again.');
+      }
+
+      // Create an alert for the ASHA worker
+      await alertAPI.create({
+        patient: user._id,
+        type: 'report',
+        severity: formData.severity,
+        message: `${formData.patient_name} reported: ${formData.condition || 'General health concern'}`,
+        symptoms: formData.symptoms,
+        metadata: {
+          duration: formData.duration,
+          description: formData.description
+        }
+      });
+
+      setSubmitted(true);
+      setTimeout(() => {
+        navigate('/citizen');
+      }, 2500);
+    } catch (err) {
+      console.error('Failed to submit report:', err);
+      setError('Failed to send report. Please try again or contact your ASHA worker directly.');
+      setSubmitting(false);
+    }
   };
 
   const severityConfig = {
@@ -190,14 +231,11 @@ export default function CitizenProblemForm() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">What symptoms are you feeling?</label>
-              <textarea
-                name="symptoms"
-                value={formData.symptoms}
-                onChange={handleChange}
-                rows="2"
+              <label className="block text-xs font-semibold text-gray-500 mb-2.5 ml-1">What symptoms are you feeling?</label>
+              <SymptomInput
+                symptoms={formData.symptoms}
+                setSymptoms={(newSymptoms) => setFormData({ ...formData, symptoms: newSymptoms })}
                 placeholder="e.g. fever, headache, body pain..."
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500 transition-all resize-none"
               />
             </div>
 

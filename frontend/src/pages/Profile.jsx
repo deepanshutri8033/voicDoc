@@ -1,8 +1,10 @@
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, MapPin, Phone, Calendar, Award, ChevronRight, Settings, LogOut, FileText, HelpCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from '../hooks/useLanguage';
+import { supervisorAPI, dashboardAPI } from '../utils/api';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -15,8 +17,38 @@ export default function Profile() {
     return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   };
 
-  // Format role for display
-  const roleLabels = { asha: 'ASHA Worker', doctor: 'Doctor', admin: 'Admin' };
+  const [pendingTasksCount, setPendingTasksCount] = useState(0);
+  const [stats, setStats] = useState({ totalVisits: 0, totalPatients: 0, performanceScore: 0 });
+
+  useEffect(() => {
+    if (user?.role === 'asha') {
+      fetchTaskCount();
+      fetchStats();
+    }
+  }, [user]);
+
+  const fetchTaskCount = async () => {
+    try {
+      const tasks = await supervisorAPI.getAshaTasks();
+      const pending = tasks.filter(t => t.status !== 'completed').length;
+      setPendingTasksCount(pending);
+    } catch (err) {
+      console.error('Failed to fetch tasks', err);
+    }
+  };
+
+  const fetchStats = async () => {
+    try {
+      const data = await dashboardAPI.getStats();
+      setStats({
+        totalVisits: data.totalVisits || 0,
+        totalPatients: data.totalPatients || 0,
+        performanceScore: data.performanceScore || 0
+      });
+    } catch (err) {
+      console.error('Failed to fetch stats', err);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -24,11 +56,30 @@ export default function Profile() {
   };
 
   const menuItems = [
+    { 
+      icon: FileText, 
+      label: t('myTasks'), 
+      subtitle: pendingTasksCount > 0 ? `${pendingTasksCount} ${t('pending')}` : t('noPendingTasks') || 'No pending tasks', 
+      path: '/tasks' 
+    },
     { icon: FileText, label: t('myRecords'), subtitle: t('totalVisitsLabel').toLowerCase(), path: '/analytics' },
-    { icon: Award, label: t('achievements'), subtitle: t('topPerformer'), path: null },
     { icon: Settings, label: t('settings'), subtitle: t('appPreferences'), path: '/settings' },
     { icon: HelpCircle, label: t('helpSupport'), subtitle: t('getAssistance'), path: null },
   ];
+
+  const profileDetails = [
+    { icon: MapPin, label: t('village'), value: user?.village || 'Not set' },
+    { icon: Phone, label: t('phone'), value: user?.phone || 'Not set' },
+    { icon: Calendar, label: t('joined'), value: user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) : 'Recently' },
+  ];
+
+  if (user?.role === 'asha') {
+    profileDetails.push({ 
+      icon: Award, 
+      label: t('supervisor'), 
+      value: user.supervisorName || user.supervisorId?.name || t('notAssigned') || 'Not Assigned' 
+    });
+  }
 
   return (
     <div className="min-h-screen bg-[#f8faf9]">
@@ -49,7 +100,7 @@ export default function Profile() {
               <span className="text-2xl font-bold text-white">{getInitials(user?.name)}</span>
             </motion.div>
             <h2 className="text-xl font-bold text-white">{user?.name || 'User'}</h2>
-            <p className="text-primary-200 text-sm">{roleLabels[user?.role] || user?.role || 'ASHA Worker'}</p>
+            <p className="text-primary-200 text-sm">{user?.role === 'asha' ? 'ASHA Worker' : user?.role === 'doctor' ? 'Doctor' : user?.role === 'supervisor' ? 'Supervisor' : user?.role || 'ASHA Worker'}</p>
           </div>
         </div>
       </div>
@@ -57,15 +108,15 @@ export default function Profile() {
       <div className="px-5 -mt-10 relative z-20">
         <div className="bg-white rounded-2xl shadow-card p-4 grid grid-cols-3 gap-3 text-center">
           <div>
-            <p className="text-xl font-bold text-primary-600">—</p>
+            <p className="text-xl font-bold text-primary-600">{stats.totalVisits}</p>
             <p className="text-[10px] text-gray-500">{t('totalVisitsLabel')}</p>
           </div>
           <div className="border-x border-gray-100">
-            <p className="text-xl font-bold text-accent-600">—</p>
+            <p className="text-xl font-bold text-accent-600">{stats.totalPatients}</p>
             <p className="text-[10px] text-gray-500">{t('patients')}</p>
           </div>
           <div>
-            <p className="text-xl font-bold text-green-600">—</p>
+            <p className="text-xl font-bold text-green-600">{stats.performanceScore}%</p>
             <p className="text-[10px] text-gray-500">{t('performance')}</p>
           </div>
         </div>
@@ -74,18 +125,14 @@ export default function Profile() {
       <div className="px-5 py-4 space-y-3">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-white rounded-2xl p-4 shadow-card space-y-3">
           <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider">{t('details')}</h3>
-          {[
-            { icon: MapPin, label: t('village'), value: user?.village || 'Not set' },
-            { icon: Phone, label: t('phone'), value: user?.phone || 'Not set' },
-            { icon: Calendar, label: t('joined'), value: user?.createdAt ? new Date(user.createdAt).toLocaleDateString('en-IN', { year: 'numeric', month: 'long' }) : 'Recently' },
-          ].map((item) => {
+          {profileDetails.map((item) => {
             const Icon = item.icon;
             return (
               <div key={item.label} className="flex items-center gap-3">
                 <div className="w-8 h-8 bg-gray-50 rounded-lg flex items-center justify-center"><Icon className="w-4 h-4 text-gray-400" /></div>
                 <div className="flex-1">
                   <p className="text-[10px] text-gray-400 uppercase">{item.label}</p>
-                  <p className="text-sm text-gray-700">{item.value}</p>
+                  <p className="text-sm text-gray-700 font-medium">{item.value}</p>
                 </div>
               </div>
             );

@@ -1,0 +1,12 @@
+--- USERS ---
+[supervisor] Rajesh Kumar (id: 69cc19d5f0edb357ef6db648) supervisorId: undefined (undefined)
+[asha] Anjali Sharma (id: 69cc19d5f0edb357ef6db64a) supervisorId: 69cc19d5f0edb357ef6db648 (undefined)
+[doctor] Dr. Sharma (id: 69cc19d5f0edb357ef6db64c) supervisorId: undefined (undefined)
+[citizen] Deepanshu (id: 69cc19d5f0edb357ef6db64e) supervisorId: undefined (undefined)
+[asha] ramu (id: 69cd1fca3c120412235268d4) supervisorId: 69cc19d5f0edb357ef6db648 (Rajesh Kumar)
+[citizen] Deeepanshu Tripathi (id: 69cd2bb4e6a9f60e3bc5d3b4) supervisorId: undefined ()
+[supervisor] KARAN TRIPATHI (id: 69cd2c1be6a9f60e3bc5d40f) supervisorId: undefined ()
+[asha] sunita (id: 69cd2c665d9bca31ec73d46c) supervisorId: 69cd2c1be6a9f60e3bc5d40f (KARAN TRIPATHI)
+[supervisor] maa (id: 69cd2d2f5d9bca31ec73d660) supervisorId: undefined ()
+[asha] beta (id: 69cd2d515d9bca31ec73d6b4) supervisorId: 69cd2d2f5d9bca31ec73d660 (maa)
+-------------

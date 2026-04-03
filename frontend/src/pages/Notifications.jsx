@@ -1,17 +1,35 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Bell, AlertTriangle, Calendar, Smartphone, Check } from 'lucide-react';
+import { ArrowLeft, Bell, AlertTriangle, Calendar, Smartphone, Check, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { notifications as notifData } from '../utils/dummyData';
 import { useLanguage } from '../hooks/useLanguage';
+import { notificationAPI } from '../utils/api';
 
 export default function Notifications() {
   const navigate = useNavigate();
   const { t } = useLanguage();
-  const [notifications, setNotifications] = useState(notifData);
+  
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
 
-  const unread = notifications.filter((n) => !n.read).length;
+  const fetchNotifications = async () => {
+    try {
+      setLoading(true);
+      const result = await notificationAPI.getAll();
+      setNotifications(result.notifications || []);
+      setUnreadCount(result.unreadCount || 0);
+    } catch (err) {
+      console.error('Failed to fetch notifications:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+  }, []);
 
   const typeConfig = {
     alert: { icon: AlertTriangle, color: 'text-red-500', bg: 'bg-red-50' },
@@ -20,7 +38,36 @@ export default function Notifications() {
   };
 
   const filtered = filter === 'all' ? notifications : notifications.filter((n) => n.type === filter);
-  const markAllRead = () => setNotifications(notifications.map((n) => ({ ...n, read: true })));
+
+  const handleMarkAllRead = async () => {
+    try {
+      await notificationAPI.markAllAsRead();
+      setNotifications(notifications.map(n => ({ ...n, read: true })));
+      setUnreadCount(0);
+    } catch (err) {
+      console.error('Failed to mark all as read:', err);
+    }
+  };
+
+  const handleMarkRead = async (id) => {
+    try {
+      await notificationAPI.markAsRead(id);
+      setNotifications(notifications.map(n => n._id === id ? { ...n, read: true } : n));
+      setUnreadCount(prev => Math.max(0, prev - 1));
+    } catch (err) {
+      console.error('Failed to mark as read:', err);
+    }
+  };
+
+  if (loading && notifications.length === 0) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f8faf9]">
+        <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}>
+          <Loader2 className="w-8 h-8 text-primary-600" />
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f8faf9]">
@@ -31,10 +78,10 @@ export default function Notifications() {
           </motion.button>
           <div className="flex-1">
             <h1 className="text-lg font-bold text-gray-900">{t('notifications')}</h1>
-            {unread > 0 && <p className="text-xs text-gray-500">{unread} {t('unread')}</p>}
+            {unreadCount > 0 && <p className="text-xs text-gray-500">{unreadCount} {t('unread')}</p>}
           </div>
-          {unread > 0 && (
-            <button onClick={markAllRead} className="text-xs text-primary-600 font-semibold flex items-center gap-1">
+          {unreadCount > 0 && (
+            <button onClick={handleMarkAllRead} className="text-xs text-primary-600 font-semibold flex items-center gap-1">
               <Check className="w-3 h-3" /> {t('markAllRead')}
             </button>
           )}
@@ -57,18 +104,21 @@ export default function Notifications() {
 
       <div className="px-5 space-y-2.5 pb-6">
         {filtered.map((notif, i) => {
-          const config = typeConfig[notif.type];
+          const config = typeConfig[notif.type] || typeConfig.system;
           const Icon = config.icon;
           return (
-            <motion.div key={notif.id} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}
-              className={`bg-white rounded-2xl p-4 shadow-card flex items-start gap-3 ${!notif.read ? 'border-l-4 border-primary-500' : ''}`}>
+            <motion.div key={notif._id} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}
+              onClick={() => !notif.read && handleMarkRead(notif._id)}
+              className={`bg-white rounded-2xl p-4 shadow-card flex items-start gap-3 cursor-pointer ${!notif.read ? 'border-l-4 border-primary-500' : ''}`}>
               <div className={`w-9 h-9 ${config.bg} rounded-xl flex items-center justify-center flex-shrink-0`}>
                 <Icon className={`w-4 h-4 ${config.color}`} />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2">
                   <h4 className={`text-sm ${!notif.read ? 'font-bold text-gray-900' : 'font-semibold text-gray-700'}`}>{notif.title}</h4>
-                  <span className="text-[10px] text-gray-400 flex-shrink-0">{notif.time}</span>
+                  <span className="text-[10px] text-gray-400 flex-shrink-0">
+                    {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
                 </div>
                 <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{notif.message}</p>
               </div>

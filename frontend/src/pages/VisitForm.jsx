@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Save, Sparkles, FileText, User, Clock, Activity, Thermometer } from 'lucide-react';
+import { ArrowLeft, Save, Sparkles, FileText, User, Clock, Activity, Thermometer, Loader2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import SymptomInput from '../components/SymptomInput';
+import { patientAPI } from '../utils/api';
+import { saveOfflineData } from '../utils/offlineStorage';
 
 export default function VisitForm() {
   const location = useLocation();
@@ -11,25 +14,128 @@ export default function VisitForm() {
   const result = location.state?.result;
   const extracted = result?.extractedData || {};
 
+  const parseSymptoms = (symptoms) => {
+    if (Array.isArray(symptoms)) {
+      return symptoms
+        .map(item => typeof item === 'object' ? (item.symptom || item.name || "") : item)
+        .filter(Boolean);
+    }
+    if (typeof symptoms === 'string' && symptoms.trim()) {
+      return symptoms.split(',').map(s => s.trim()).filter(Boolean);
+    }
+    return [];
+  };
+
   const [formData, setFormData] = useState({
     patient_name: extracted.patient_name || '',
-    symptoms: extracted.symptoms || '',
+    symptoms: parseSymptoms(extracted.symptoms),
     duration: extracted.duration || '',
     condition: extracted.condition || '',
     temperature: extracted.vitals?.temperature || '',
     weight: extracted.vitals?.weight || '',
     notes: result?.transcript || ''
   });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    // In a real app, send to API. For now, just show success and go back.
-    alert('Visit form saved successfully!');
-    navigate(user.role === 'citizen' ? '/citizen' : '/');
+    if (!formData.patient_name) {
+      setError('Patient name is required');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError('');
+
+      const visitData = {
+        patient_name: formData.patient_name,
+        notes: formData.notes,
+        symptoms: formData.symptoms,
+        vitals: {
+          temperature: formData.temperature,
+          weight: formData.weight
+        },
+        severity: extracted.severity || 'low',
+        village: user?.village || '',
+        date: new Date()
+      };
+
+      // Handle Offline Case
+      if (!navigator.onLine) {
+        await saveOfflineData('pending_visits', { ...visitData, patientId: 'new' });
+        alert('You are offline. Visit saved locally and will sync when connection returns.');
+        navigateBasedOnRole();
+        return;
+      }
+      
+      // 1. Check for existing patient in this village
+      try {
+        const response = await patientAPI.getAll(`search=${encodeURIComponent(formData.patient_name)}`);
+        const existingPatient = response.patients?.find(
+          p => p.name.toLowerCase() === formData.patient_name.toLowerCase()
+        );
+
+        if (existingPatient) {
+          // 2. Add visit to existing patient
+          await patientAPI.addVisit(existingPatient._id, visitData);
+        } else {
+          // 3. Create new patient with this as first visit
+          await patientAPI.create({
+            name: formData.patient_name,
+            village: user.village,
+            severity: extracted.severity || 'low',
+            symptoms: formData.symptoms,
+            vitals: {
+              temperature: formData.temperature,
+              weight: formData.weight
+            },
+            visits: [visitData],
+            lastVisitDate: new Date()
+          });
+        }
+
+        alert('Visit record saved successfully!');
+        navigateBasedOnRole();
+      } catch (apiErr) {
+        // Fallback to offline storage if API fails (e.g. timeout)
+        console.error('API submission failed, falling back to offline storage:', apiErr);
+        await saveOfflineData('pending_visits', { 
+          ...visitData, 
+          patientId: 'new',
+          village: user.village || visitData.village // Ensure village is captured
+        });
+        alert('Network error. Visit saved locally and will sync later.');
+        navigateBasedOnRole();
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to save visit record');
+      console.error('Save error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const navigateBasedOnRole = () => {
+    if (!user) {
+      navigate('/');
+      return;
+    }
+    
+    if (user.role === 'citizen') {
+      navigate('/citizen');
+    } else if (user.role === 'supervisor') {
+      navigate('/supervisor');
+    } else if (user.role === 'asha') {
+      navigate('/');
+    } else {
+      navigate('/');
+    }
   };
 
   return (
@@ -57,6 +163,13 @@ export default function VisitForm() {
               <p className="text-xs text-primary-700">Data extracted from NVIDIA transcription</p>
             </div>
           </motion.div>
+        )}
+
+        {/* Error */}
+        {error && (
+          <div className="p-4 bg-red-50 border border-red-200 text-red-600 rounded-2xl text-sm">
+            {error}
+          </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -88,14 +201,11 @@ export default function VisitForm() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-500 mb-1.5 ml-1">Symptoms</label>
-              <textarea
-                name="symptoms"
-                value={formData.symptoms}
-                onChange={handleChange}
-                rows="2"
-                placeholder="List symptoms..."
-                className="w-full px-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 transition-all"
+              <label className="block text-xs font-semibold text-gray-500 mb-2.5 ml-1">Symptoms</label>
+              <SymptomInput
+                symptoms={formData.symptoms}
+                setSymptoms={(newSymptoms) => setFormData({ ...formData, symptoms: newSymptoms })}
+                placeholder="Type symptom and press Enter..."
               />
             </div>
 
@@ -176,11 +286,17 @@ export default function VisitForm() {
           {/* Submit */}
           <motion.button
             type="submit"
+            disabled={loading}
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.98 }}
-            className="w-full py-4 bg-gradient-primary text-white font-bold rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-primary-600/30"
+            className={`w-full py-4 bg-gradient-primary text-white font-bold rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-primary-600/30 ${loading ? 'opacity-70 cursor-not-allowed' : ''}`}
           >
-            <Save className="w-5 h-5" /> Save Visit Record
+            {loading ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <Save className="w-5 h-5" />
+            )}
+            {loading ? 'Saving...' : 'Save Visit Record'}
           </motion.button>
         </form>
       </div>

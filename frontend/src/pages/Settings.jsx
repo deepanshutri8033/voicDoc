@@ -6,7 +6,7 @@ import { useLanguage } from '../hooks/useLanguage';
 
 export default function Settings() {
   const navigate = useNavigate();
-  const { t } = useLanguage();
+  const { t, lang, setLang, languages } = useLanguage();
   const [settings, setSettings] = useState({
     darkMode: false, notifications: true, offlineMode: false, autoSync: true,
     dataCompression: true, locationAccess: true, biometric: false,
@@ -32,6 +32,37 @@ export default function Settings() {
       </div>
 
       <div className="px-5 py-4 space-y-4 pb-6">
+        {/* Language Selection */}
+        <div className="bg-white rounded-2xl p-4 shadow-card">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="w-9 h-9 bg-primary-50 rounded-xl flex items-center justify-center">
+              <Globe className="w-4 h-4 text-primary-600" />
+            </div>
+            <div className="flex-1">
+              <p className="text-sm font-bold text-gray-800">{t('language')}</p>
+              <p className="text-xs text-gray-400">Choose your preferred language</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {languages.map((l) => (
+              <button
+                key={l.code}
+                onClick={() => setLang(l.code)}
+                className={`flex flex-col items-center justify-center p-3 rounded-2xl border transition-all ${
+                  lang === l.code
+                    ? 'bg-primary-50 border-primary-100'
+                    : 'bg-gray-50 border-transparent hover:bg-gray-100'
+                }`}
+              >
+                <span className="text-xl mb-1">{l.flag}</span>
+                <span className={`text-[10px] font-bold ${lang === l.code ? 'text-primary-700' : 'text-gray-500'}`}>
+                  {l.label}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Toggles */}
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-white rounded-2xl shadow-card divide-y divide-gray-50">
           {[

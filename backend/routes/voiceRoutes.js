@@ -8,6 +8,12 @@ import fs from 'fs';
 
 const router = express.Router();
 
+// Request tracing middleware
+router.use((req, res, next) => {
+  console.log(`[Voice Route] 📥 ${req.method} ${req.originalUrl}`);
+  next();
+});
+
 // Get absolute path for uploads directory
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

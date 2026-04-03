@@ -7,6 +7,18 @@ const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRE || '30d' });
 };
 
+// @desc    Get all supervisors
+// @route   GET /api/auth/supervisors
+// @access  Public
+export const getSupervisors = async (req, res) => {
+  try {
+    const supervisors = await User.find({ role: 'supervisor' }).select('_id name village');
+    res.json(supervisors);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // @desc    Register a new user
 // @route   POST /api/auth/register
 // @access  Public
@@ -17,7 +29,7 @@ export const register = async (req, res) => {
       return res.status(400).json({ errors: errors.array() });
     }
 
-    const { name, email, password, role, phone, village, district, state } = req.body;
+    const { name, email, password, role, phone, village, district, state, supervisorId, supervisorName } = req.body;
 
     // Check if user exists
     const userExists = await User.findOne({ email });
@@ -27,16 +39,16 @@ export const register = async (req, res) => {
 
     // Create user
     const user = await User.create({
-      name, email, password, role, phone, village, district, state,
+      name, email, password, role, phone, village, district, state, 
+      supervisorId: supervisorId || undefined, 
+      supervisorName,
     });
 
+    const userResponse = user.toObject();
+    delete userResponse.password;
+
     res.status(201).json({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      phone: user.phone,
-      village: user.village,
+      ...userResponse,
       token: generateToken(user._id),
     });
   } catch (error) {
@@ -62,13 +74,11 @@ export const login = async (req, res) => {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
+    const userResponse = user.toObject();
+    delete userResponse.password;
+
     res.json({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      phone: user.phone,
-      village: user.village,
+      ...userResponse,
       token: generateToken(user._id),
     });
   } catch (error) {
@@ -81,7 +91,7 @@ export const login = async (req, res) => {
 // @access  Private
 export const getMe = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).select('-password');
+    const user = await User.findById(req.user._id).select('-password').populate('supervisorId', 'name');
     res.json(user);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -107,15 +117,16 @@ export const updateProfile = async (req, res) => {
     user.state = state || user.state;
     user.phcName = phcName || user.phcName;
     user.supervisorName = supervisorName || user.supervisorName;
+    if (req.body.supervisorId !== undefined) {
+      user.supervisorId = req.body.supervisorId || undefined;
+    }
 
     const updatedUser = await user.save();
+    const userResponse = updatedUser.toObject();
+    delete userResponse.password;
+
     res.json({
-      _id: updatedUser._id,
-      name: updatedUser.name,
-      email: updatedUser.email,
-      role: updatedUser.role,
-      phone: updatedUser.phone,
-      village: updatedUser.village,
+      ...userResponse
     });
   } catch (error) {
     res.status(500).json({ message: error.message });

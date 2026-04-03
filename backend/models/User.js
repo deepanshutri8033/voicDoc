@@ -21,8 +21,12 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['asha', 'doctor', 'admin', 'citizen'],
+    enum: ['asha', 'doctor', 'supervisor', 'admin', 'citizen'],
     default: 'asha',
+  },
+  supervisorId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
   },
   phone: {
     type: String,

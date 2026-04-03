@@ -5,17 +5,18 @@ import { Mic, Square, ArrowLeft, Languages, Pause, Play, Loader2 } from 'lucide-
 import { useLanguage } from '../hooks/useLanguage';
 import { useAuth } from '../hooks/useAuth';
 import { voiceAPI } from '../utils/api';
+import { saveOfflineAudio } from '../utils/offlineStorage';
 
 export default function VoiceRecording() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { t } = useLanguage();
+  const { t, lang: globalLang } = useLanguage();
   const { user } = useAuth();
   const isCitizen = user?.role === 'citizen' || location.pathname.startsWith('/citizen');
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [seconds, setSeconds] = useState(0);
-  const [language, setLanguage] = useState('hi');
+  const [language, setLanguage] = useState(globalLang || 'hi');
   const [waveform, setWaveform] = useState(Array(30).fill(0.2));
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
@@ -115,6 +116,24 @@ export default function VoiceRecording() {
     const audioFile = new File([audioBlob], `recording.${ext}`, { type: mimeType });
 
     try {
+      // Handle Offline Case
+      if (!navigator.onLine) {
+        await saveOfflineAudio(audioBlob, { 
+          language, 
+          isCitizen,
+          timestamp: new Date().toISOString()
+        });
+        
+        alert('You are offline. Recording saved locally and will be processed when connection returns.');
+        
+        if (isCitizen) {
+          navigate('/citizen/problem-form');
+        } else {
+          navigate('/visit-form');
+        }
+        return;
+      }
+
       // Send to backend for full pipeline processing
       const result = await voiceAPI.process(audioFile, language);
       
@@ -126,7 +145,23 @@ export default function VoiceRecording() {
       }
     } catch (err) {
       console.error('Processing error:', err);
-      setError(err.message || 'Failed to process recording. Please try again.');
+      let userMessage = err.message || 'Failed to process recording. Please try again.';
+      
+      if (userMessage.toLowerCase().includes('transcription failed') || userMessage.toLowerCase().includes('fetch')) {
+        // Fallback to offline if fetch failed (might have just lost connection)
+        await saveOfflineAudio(audioBlob, { language, isCitizen });
+        userMessage = 'Connection lost. Recording saved locally and will sync later.';
+        alert(userMessage);
+        
+        if (isCitizen) {
+          navigate('/citizen/problem-form');
+        } else {
+          navigate('/visit-form');
+        }
+        return;
+      }
+      
+      setError(userMessage);
       setIsProcessing(false);
     }
   };

@@ -1,30 +1,64 @@
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
-import { Home, BarChart3, FolderOpen, User, Mic } from 'lucide-react';
+import { Home, BarChart3, FolderOpen, User, Mic, Users, Calendar, MessageSquare, RefreshCcw, CloudOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import { useLanguage } from '../hooks/useLanguage';
+import { useAuth } from '../hooks/useAuth';
+import { useSync } from '../hooks/useSync';
 
 export default function AppLayout() {
   const location = useLocation();
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const { isSyncing, pendingCount } = useSync();
 
-  const navItems = [
-    { to: '/', icon: Home, label: t('home') },
-    { to: '/village-dashboard', icon: BarChart3, label: t('dashboard') },
-    { to: '/record', icon: Mic, label: '', isCenterAction: true },
-    { to: '/notifications', icon: FolderOpen, label: t('records') },
-    { to: '/profile', icon: User, label: t('profile') },
-  ];
+  const getNavItems = () => {
+    if (user?.role === 'supervisor') {
+      return [
+        { to: '/supervisor', icon: Home, label: t('home') },
+        { to: '/supervisor/workers', icon: Users, label: 'Team' },
+        { to: '/supervisor/tasks', icon: Calendar, label: 'Tasks' },
+        { to: '/record', icon: Mic, label: '', isCenterAction: true },
+        { to: '/supervisor/messaging', icon: MessageSquare, label: 'Alerts' },
+        { to: '/profile', icon: User, label: t('profile') },
+      ];
+    }
+    
+    return [
+      { to: '/', icon: Home, label: t('home') },
+      { to: '/village-dashboard', icon: BarChart3, label: t('dashboard') },
+      { to: '/record', icon: Mic, label: '', isCenterAction: true },
+      { to: '/notifications', icon: FolderOpen, label: t('records') },
+      { to: '/profile', icon: User, label: t('profile') },
+    ];
+  };
+
+  const navItems = getNavItems();
 
   return (
     <div className="min-h-screen bg-[#f8faf9] max-w-md mx-auto relative">
       {/* Top Language Switcher Bar */}
       <div className="sticky top-0 z-50 bg-white/80 backdrop-blur-lg border-b border-gray-100 px-4 py-2 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 bg-gradient-primary rounded-lg flex items-center justify-center">
-            <Mic className="w-3.5 h-3.5 text-white" />
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 bg-gradient-primary rounded-xl flex items-center justify-center shadow-sm">
+            <Mic className="w-4 h-4 text-white" />
           </div>
-          <span className="text-sm font-bold text-gray-800">VoiceDoc AI</span>
+          <div className="flex flex-col">
+            <span className="text-sm font-bold text-gray-800 leading-none">VoiceDoc AI</span>
+            <AnimatePresence>
+              {isSyncing ? (
+                <motion.span initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                  className="text-[9px] font-bold text-primary-600 flex items-center gap-1 mt-0.5">
+                  <RefreshCcw className="w-2.5 h-2.5 animate-spin" /> Syncing...
+                </motion.span>
+              ) : pendingCount > 0 ? (
+                <motion.span initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
+                  className="text-[10px] font-bold text-amber-600 flex items-center gap-1 mt-0.5">
+                  <CloudOff className="w-2.5 h-2.5" /> {pendingCount} Pending Sync
+                </motion.span>
+              ) : null}
+            </AnimatePresence>
+          </div>
         </div>
         <LanguageSwitcher />
       </div>

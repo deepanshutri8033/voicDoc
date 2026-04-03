@@ -1,11 +1,38 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Heart, Syringe, MessageCircle, Phone, ChevronRight, Shield, Activity, Calendar, Bell, Mic } from 'lucide-react';
+import { Heart, Syringe, MessageCircle, Phone, ChevronRight, Shield, Activity, Calendar, Bell, Mic, Loader2 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
+import { vaccinationAPI, patientAPI } from '../../utils/api';
 
 export default function CitizenHome() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const [upcomingVaccines, setUpcomingVaccines] = useState(0);
+  const [healthData, setHealthData] = useState(null);
+  const [fetching, setFetching] = useState(true);
+
+  useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        setFetching(true);
+        const [vax, history] = await Promise.all([
+          vaccinationAPI.getUpcoming(),
+          patientAPI.getHistory() // This should return the specific patient record for the logged-in citizen
+        ]);
+        setUpcomingVaccines(vax.length);
+        if (history && history.length > 0) {
+          setHealthData(history[0]); // Last visit or current record
+        }
+      } catch (err) {
+        console.error('Failed to fetch dashboard data:', err);
+      } finally {
+        setFetching(false);
+      }
+    };
+
+    if (user) fetchDashboardData();
+  }, [user]);
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -21,6 +48,14 @@ export default function CitizenHome() {
     { icon: Phone, label: 'Contact ASHA', subtitle: 'Get help', path: '/citizen/asha-chat', color: 'bg-amber-50 text-amber-600', iconBg: 'bg-amber-100' },
   ];
 
+  if (loading || fetching) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f8faf9]">
+        <Loader2 className="w-8 h-8 text-teal-600 animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen">
       {/* Hero Section */}
@@ -30,8 +65,8 @@ export default function CitizenHome() {
         
         <div className="relative z-10">
           <p className="text-teal-200 text-sm">{getGreeting()} 👋</p>
-          <h1 className="text-2xl font-bold text-white mt-1">{user?.name || 'User'}</h1>
-          <p className="text-teal-200 text-xs mt-0.5">{user?.village || 'Village'}</p>
+          <h1 className="text-2xl font-bold text-white mt-1">{user?.name || 'Citizen'}</h1>
+          <p className="text-teal-200 text-xs mt-0.5">{user?.village || 'Rampur Village'}</p>
         </div>
       </div>
 
@@ -45,49 +80,57 @@ export default function CitizenHome() {
             <h3 className="text-sm font-bold text-gray-800 flex items-center gap-1.5">
               <Shield className="w-4 h-4 text-teal-600" /> Health Status
             </h3>
-            <span className="px-2.5 py-0.5 bg-green-100 text-green-700 text-xs font-semibold rounded-full">
-              Low Risk
+            <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full ${
+              healthData?.severity === 'high' || healthData?.severity === 'critical' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+            }`}>
+              {healthData?.severity ? (healthData.severity.charAt(0).toUpperCase() + healthData.severity.slice(1)) : 'Healthy'}
             </span>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="text-center p-2 bg-teal-50 rounded-xl">
               <Activity className="w-4 h-4 text-teal-600 mx-auto mb-1" />
-              <p className="text-lg font-bold text-gray-800">Normal</p>
-              <p className="text-[10px] text-gray-500">Vitals</p>
+              <p className="text-lg font-bold text-gray-800">
+                {healthData?.vitals?.temperature ? `${healthData.vitals.temperature}` : 'Normal'}
+              </p>
+              <p className="text-[10px] text-gray-500">Temp</p>
             </div>
             <div className="text-center p-2 bg-blue-50 rounded-xl">
               <Calendar className="w-4 h-4 text-blue-600 mx-auto mb-1" />
-              <p className="text-lg font-bold text-gray-800">—</p>
-              <p className="text-[10px] text-gray-500">Last Visit</p>
+              <p className="text-[10px] font-bold text-gray-800 leading-tight">
+                {healthData?.updatedAt ? new Date(healthData.updatedAt).toLocaleDateString() : 'No Visit'}
+              </p>
+              <p className="text-[10px] text-gray-500">Last Check</p>
             </div>
             <div className="text-center p-2 bg-purple-50 rounded-xl">
               <Bell className="w-4 h-4 text-purple-600 mx-auto mb-1" />
-              <p className="text-lg font-bold text-gray-800">0</p>
-              <p className="text-[10px] text-gray-500">Reminders</p>
+              <p className="text-lg font-bold text-gray-800">{upcomingVaccines}</p>
+              <p className="text-[10px] text-gray-500">Vaccines Due</p>
             </div>
           </div>
         </motion.div>
       </div>
 
       {/* Upcoming Vaccination Banner */}
-      <div className="px-5 mt-4">
-        <motion.div 
-          initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
-          onClick={() => navigate('/citizen/vaccines')}
-          className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl p-4 cursor-pointer"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 bg-white/20 backdrop-blur rounded-xl flex items-center justify-center">
-              <Syringe className="w-6 h-6 text-white" />
+      {upcomingVaccines > 0 && (
+        <div className="px-5 mt-4">
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+            onClick={() => navigate('/citizen/vaccines')}
+            className="bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl p-4 cursor-pointer"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 bg-white/20 backdrop-blur rounded-xl flex items-center justify-center">
+                <Syringe className="w-6 h-6 text-white" />
+              </div>
+              <div className="flex-1">
+                <p className="text-white font-semibold text-sm">Vaccination Reminder</p>
+                <p className="text-blue-200 text-xs mt-0.5">You have {upcomingVaccines} vaccine(s) scheduled</p>
+              </div>
+              <ChevronRight className="w-5 h-5 text-white/60" />
             </div>
-            <div className="flex-1">
-              <p className="text-white font-semibold text-sm">Vaccination Reminder</p>
-              <p className="text-blue-200 text-xs mt-0.5">Check your upcoming vaccination schedule</p>
-            </div>
-            <ChevronRight className="w-5 h-5 text-white/60" />
-          </div>
-        </motion.div>
-      </div>
+          </motion.div>
+        </div>
+      )}
 
       {/* Report Problem - Voice CTA */}
       <div className="px-5 mt-4">
@@ -153,8 +196,8 @@ export default function CitizenHome() {
               <span className="text-sm font-bold text-teal-700">AS</span>
             </div>
             <div className="flex-1">
-              <p className="text-sm font-semibold text-gray-700">Assigned ASHA Worker</p>
-              <p className="text-xs text-gray-400">{user?.village || 'Your village'}</p>
+              <p className="text-sm font-semibold text-gray-700">{user?.ashaName || 'Meena Devi'}</p>
+              <p className="text-xs text-gray-400">{user?.village || 'Rampur Village'}</p>
             </div>
             <motion.button
               whileTap={{ scale: 0.9 }}

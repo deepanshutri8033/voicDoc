@@ -1,6 +1,6 @@
 import VoiceRecord from '../models/VoiceRecord.js';
 import Patient from '../models/Patient.js';
-import { transcribeAudio } from '../services/nvidiaASRService.js';
+import { transcribe as transcribeVoice } from '../services/transcriptionService.js';
 import { extractPatientData } from '../services/gptService.js';
 import { analyzeRisk } from '../services/riskDetectionService.js';
 import { sendNotification } from '../services/notificationService.js';
@@ -15,7 +15,7 @@ export const transcribe = async (req, res) => {
     }
 
     const language = req.body.language || 'hi';
-    const transcript = await transcribeAudio(req.file.path, language);
+    const transcript = await transcribeVoice(req.file.path, language);
 
     // Create voice record with transcript
     const voiceRecord = await VoiceRecord.create({
@@ -67,21 +67,50 @@ export const extract = async (req, res) => {
 // @route   POST /api/voice/process
 // @access  Private
 export const processVoice = async (req, res) => {
+  const requestId = Date.now().toString(36);
+  console.log(`[${requestId}] 🚀 [Voice/Process] Request started`);
+
   try {
+    // 1. Validate audio file
     if (!req.file) {
-      return res.status(400).json({ message: 'Audio file is required' });
+      console.error(`[${requestId}] ❌ [Voice/Process] No audio file provided`);
+      return res.status(400).json({ 
+        success: false, 
+        message: 'No voice recording received', 
+        error: 'req.file is missing' 
+      });
     }
 
+    console.log(`[${requestId}] 📁 [Voice/Process] Audio file: ${req.file.originalname} (${req.file.size} bytes)`);
     const language = req.body.language || 'hi';
+    console.log(`[${requestId}] 🌐 [Voice/Process] Language: ${language}`);
 
-    // Step 1: Transcribe with Whisper
-    const transcript = await transcribeAudio(req.file.path, language);
+    // 2. Transcription
+    console.log(`[${requestId}] 🎙️ [Voice/Process] Transcribing...`);
+    let transcript;
+    try {
+      transcript = await transcribeVoice(req.file.path, language);
+      console.log(`[${requestId}] ✅ [Voice/Process] Transcription success: "${transcript.substring(0, 50)}..."`);
+    } catch (err) {
+      console.error(`[${requestId}] ❌ [Voice/Process] Transcription failed: ${err.message}`);
+      return res.status(500).json({ success: false, message: 'Transcription failure', error: err.message });
+    }
 
-    // Step 2: Extract data with GPT
-    const extractedData = await extractPatientData(transcript);
+    // 3. AI Extraction
+    console.log(`[${requestId}] 🤖 [Voice/Process] Extracting clinical data with GPT...`);
+    let extractedData;
+    try {
+      extractedData = await extractPatientData(transcript, language);
+      console.log(`[${requestId}] ✅ [Voice/Process] Extraction success`);
+    } catch (err) {
+      console.error(`[${requestId}] ❌ [Voice/Process] Extraction failed: ${err.message}`);
+      return res.status(500).json({ success: false, message: 'Data extraction failure', error: err.message });
+    }
 
-    // Step 3: Create or update patient record
+    // 4. Persistence & Business Logic
     let patient = null;
+    console.log(`[${requestId}] 🏥 [Voice/Process] Processing patient record for: ${extractedData.patientName}`);
+    
     if (extractedData.patientName) {
       patient = await Patient.findOne({
         name: { $regex: new RegExp(extractedData.patientName, 'i') },
@@ -89,48 +118,52 @@ export const processVoice = async (req, res) => {
       });
 
       if (!patient) {
+        console.log(`[${requestId}] 🆕 [Voice/Process] Creating new patient record`);
         patient = await Patient.create({
           name: extractedData.patientName,
           age: extractedData.age,
           gender: extractedData.gender,
-          symptoms: extractedData.symptoms.map(s => s.label),
-          severity: extractedData.severity,
-          vitals: extractedData.vitals,
+          symptoms: extractedData.symptoms?.map(s => typeof s === 'object' ? s.label || s.symptom : s) || [],
+          severity: extractedData.severity || 'low',
+          vitals: extractedData.vitals || {},
           assignedASHA: req.user._id,
           village: req.user.village,
         });
       } else {
-        // Update existing patient with new visit data
-        patient.symptoms = extractedData.symptoms.map(s => s.label);
-        patient.severity = extractedData.severity;
-        patient.vitals = extractedData.vitals;
+        console.log(`[${requestId}] 📝 [Voice/Process] Updating existing patient record`);
+        const newSymptoms = extractedData.symptoms?.map(s => typeof s === 'object' ? s.label || s.symptom : s) || [];
+        patient.symptoms = newSymptoms;
+        patient.severity = extractedData.severity || patient.severity;
+        patient.vitals = { ...patient.vitals, ...(extractedData.vitals || {}) };
         patient.lastVisitDate = new Date();
         patient.visits.push({
           notes: transcript,
-          symptoms: extractedData.symptoms.map(s => s.label),
-          vitals: extractedData.vitals,
-          severity: extractedData.severity,
+          symptoms: newSymptoms,
+          vitals: extractedData.vitals || {},
+          severity: extractedData.severity || 'low',
           recordedBy: req.user._id,
+          createdAt: new Date()
         });
         await patient.save();
       }
     }
 
-    // Step 4: Run risk detection
+    // 5. Risk Analysis
+    console.log(`[${requestId}] ⚠️ [Voice/Process] Analyzing risks...`);
     const riskAnalysis = analyzeRisk({
       ...extractedData,
       transcript,
-      symptoms: extractedData.symptoms,
+      symptoms: extractedData.symptoms || [],
     });
 
-    // Update patient risk status
     if (patient && riskAnalysis.isHighRisk) {
       patient.isHighRisk = true;
-      patient.riskFactors = riskAnalysis.risks.map(r => r.label);
+      patient.riskFactors = riskAnalysis.risks?.map(r => typeof r === 'object' ? r.label : r) || [];
       await patient.save();
+      console.log(`[${requestId}] 🚨 [Voice/Process] HIGH RISK DETECTED`);
     }
 
-    // Step 5: Save voice record
+    // 6. Voice Record Logging
     const voiceRecord = await VoiceRecord.create({
       audioFilePath: req.file.path,
       transcript,
@@ -142,32 +175,42 @@ export const processVoice = async (req, res) => {
       processingStatus: 'completed',
     });
 
-    // Step 6: Send notification if high risk
+    // 7. Notifications
     if (riskAnalysis.isHighRisk) {
       await sendNotification({
         userId: req.user._id,
         type: 'alert',
         title: `Risk Alert: ${extractedData.patientName || 'Patient'}`,
-        message: riskAnalysis.recommendations[0] || 'High-risk condition detected',
+        message: riskAnalysis.recommendations?.[0] || 'High-risk condition detected',
         relatedPatient: patient?._id,
         channels: ['inapp'],
       });
     }
 
+    console.log(`[${requestId}] 🎉 [Voice/Process] Completed successfully`);
+    
+    // Return standardized response
     res.json({
       success: true,
       transcript,
       extractedData: {
-        patient_name: extractedData.patient_name || extractedData.patientName || '',
-        symptoms: extractedData.symptoms || '',
+        patient_name: extractedData.patientName || '',
+        symptoms: extractedData.symptoms || [],
         duration: extractedData.duration || '',
         condition: extractedData.condition || '',
         vitals: extractedData.vitals || {}
       },
-      riskAnalysis
+      riskAnalysis,
+      voiceRecordId: voiceRecord._id
     });
+
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error(`[${requestId}] 🔥 [Voice/Process] CRITICAL ERROR: ${error.stack}`);
+    res.status(500).json({ 
+      success: false, 
+      message: "Failed to process audio", 
+      error: error.message 
+    });
   }
 };
 
